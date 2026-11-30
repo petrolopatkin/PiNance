@@ -905,6 +905,69 @@ def test_patch_rejects_transaction_with_wrong_id(test_client, test_db):
     assert response.status_code == 404
 
 
+def test_patch_update_transaction_with_other_user_category(test_client, test_db):
+    users = [
+        User(
+            id=1,
+            username="Peter",
+            email="peter@example.com",
+            hashed_password=hash_password("MyPassword123!")
+        ),
+        User(
+            id=2,
+            username="Alex",
+            email="alex@example.com",
+            hashed_password=hash_password("MyPassword124!")
+        )
+    ]
+    
+    test_db.add_all(users)
+    test_db.commit()
+    
+    test_token = create_access_token(users[0].id)
+    headers = {
+        "Authorization": f"Bearer {test_token}"
+    }
+
+    categories = [
+        Category(
+            name="Gaming",
+            transaction_type="expense",
+            user_id=1
+        ),
+        Category(
+            name="Virtual Name",
+            transaction_type="expense",
+            user_id=2
+        )  
+    ]
+
+    test_db.add_all(categories)
+    test_db.commit()
+
+    transaction = Transaction(
+        id=1,
+        transaction_type="expense",
+        amount=42.00,
+        description="Lunch",
+        transaction_date=date(2026, 11, 9),
+        user_id=1,
+        category_id=1
+    )
+
+    test_db.add(transaction)
+    test_db.commit()
+
+    response = test_client.patch("/transactions/1", json={
+        "description": "New Lunch",
+        "category_id": categories[1].id
+    }, headers=headers)
+
+    assert response.status_code == 403
+    assert response.json()["detail"] == "You do not have permission to use this category"
+    
+
+
 def test_patch_updates_with_multiple_fields(test_client, test_db):
     user = User(
         id=1,
@@ -2029,6 +2092,36 @@ def test_get_user_summary_user_not_found(test_client, test_db):
     assert response.json()["detail"] == "User not found"
 
 
+def test_get_another_user_summary(test_client, test_db):
+    users = [
+        User(
+            id=1,
+            username="Peter",
+            email="peter@example.com",
+            hashed_password=hash_password("MyPassword123!")
+        ),
+        User(
+            id=2,
+            username="Alex",
+            email="alex@example.com",
+            hashed_password=hash_password("MyPassword124!")
+        )
+    ]
+    
+    test_db.add_all(users)
+    test_db.commit()
+
+    test_token = create_access_token(users[0].id)
+    headers = {
+        "Authorization": f"Bearer {test_token}"
+    }
+
+    response = test_client.get("/users/2/summary", headers=headers)
+
+    assert response.status_code == 403
+    assert response.json()["detail"] == "You cannot access other users' information"
+
+
 def test_get_transactions_by_user_with_date_range(test_client, test_db):
     user = User(
         id=1,
@@ -2751,6 +2844,36 @@ def test_get_categories_with_invalid_user_id(test_client, test_db):
     assert response.json()["detail"] == "User not found"
 
 
+def test_get_another_user_category(test_client, test_db):
+    users = [
+        User(
+            id=1,
+            username="Peter",
+            email="peter@example.com",
+            hashed_password=hash_password("MyPassword123!")
+        ),
+         User(
+            id=2,
+            username="Alex",
+            email="alex@example.com",
+            hashed_password=hash_password("MyPassword124!")
+        )
+    ]
+        
+    test_db.add_all(users)
+    test_db.commit()
+    
+    test_token = create_access_token(users[0].id)
+    headers = {
+        "Authorization": f"Bearer {test_token}"
+    }
+
+    response = test_client.get("/users/2/categories", headers=headers)
+
+    assert response.status_code == 403
+    assert response.json()["detail"] == "You cannot access other users' categories"
+
+
 def test_post_create_category_by_user(test_client, test_db):
     user =  User(
         id=1,
@@ -2829,6 +2952,39 @@ def test_post_create_category_with_invalid_user_id(test_client, test_db):
 
     assert response.status_code == 404
     assert response.json()["detail"] == "User not found"
+
+
+def test_create_category_for_other_user(test_client, test_db):
+    users = [
+        User(
+            id=1,
+            username="Peter",
+            email="peter@example.com",
+            hashed_password=hash_password("MyPassword123!")
+        ),
+         User(
+            id=2,
+            username="Alex",
+            email="alex@example.com",
+            hashed_password=hash_password("MyPassword124!")
+        )
+    ]
+        
+    test_db.add_all(users)
+    test_db.commit()
+    
+    test_token = create_access_token(users[0].id)
+    headers = {
+        "Authorization": f"Bearer {test_token}"
+    }
+
+    response = test_client.post("/users/2/categories",json={
+        "name": "New Category",
+        "transaction_type": "income"
+    }, headers=headers)
+
+    assert response.status_code == 403
+    assert response.json()["detail"] == "You cannot create categories for other users"
 
 
 def test_patch_update_category_forbids_changing_categories_of_different_user(test_client, test_db):
@@ -3003,6 +3159,104 @@ def test_patch_forbids_none_json_data(test_client, test_db):
 
     assert response.status_code == 422
     assert response.json()["detail"] == "A valid category name must be provided"
+
+
+def test_patch_update_category_with_nonexistent_user(test_client, test_db):
+    user = User(
+        id=1,
+        username="Peter",
+        email="mail@example.com",
+        hashed_password="test-password-hash"
+    )
+    
+    test_db.add(user)
+    test_db.commit()
+    
+    test_token = create_access_token(user.id)
+    headers = {
+        "Authorization": f"Bearer {test_token}"
+    }
+    
+    category = Category(
+        name="Gaming",
+        transaction_type="expense",
+        user_id=1
+    )
+            
+    test_db.add(category)
+    test_db.commit()
+
+    response = test_client.patch("/users/999/categories/1", json={
+        "name": "New Name"
+    }, headers=headers)
+
+    assert response.status_code == 404
+    assert response.json()["detail"] == "User not found"
+
+
+def test_patch_update_other_user_category(test_client, test_db):
+    users = [
+        User(
+            id=1,
+            username="Peter",
+            email="mail@example.com",
+            hashed_password="test-password-hash"
+        ),
+        User(
+            id=2,
+            username="Mary",
+            email="mail1@example.com",
+            hashed_password="test-password-hash1"            
+        )
+    ]
+    
+    test_db.add_all(users)
+    test_db.commit()
+
+    category = Category(
+        name="Gaming",
+        transaction_type="expense",
+        user_id=2
+    )
+                
+    test_db.add(category)
+    test_db.commit()
+    
+    test_token = create_access_token(users[0].id)
+    headers = {
+        "Authorization": f"Bearer {test_token}"
+    }
+
+    response = test_client.patch("/users/2/categories/1", json={
+        "name": "New Name"
+    }, headers=headers)
+
+    assert response.status_code == 403
+    assert response.json()["detail"] == "You cannot change other users' categories"
+
+
+def test_patch_update_nonexsistent_category(test_client, test_db):
+    user = User(
+        id=1,
+        username="Peter",
+        email="mail@example.com",
+        hashed_password="test-password-hash"
+    )
+        
+    test_db.add(user)
+    test_db.commit()
+        
+    test_token = create_access_token(user.id)
+    headers = {
+        "Authorization": f"Bearer {test_token}"
+    }
+
+    response = test_client.patch("/users/1/categories/999", json={
+        "name": "New Name"
+    }, headers=headers)
+
+    assert response.status_code == 404
+    assert response.json()["detail"] == "Category not found"
 
 
 def test_delete_category(test_client, test_db):
@@ -3190,3 +3444,42 @@ def test_delete_nonexistent_category(test_client, test_db):
 
     assert response.status_code == 404
     assert response.json()["detail"] == "Category not found"
+
+
+def test_delete_other_user_category(test_client, test_db):
+    users = [
+        User(
+            id=1,
+            username="Peter",
+            email="mail@example.com",
+            hashed_password="test-password-hash"
+        ),
+        User(
+            id=2,
+            username="Mary",
+            email="mail1@example.com",
+            hashed_password="test-password-hash1"                
+        )
+    ]
+        
+    test_db.add_all(users)
+    test_db.commit()
+    
+    test_token = create_access_token(users[0].id)
+    headers = {
+        "Authorization": f"Bearer {test_token}"
+    }
+
+    category = Category(
+        name="Photography",
+        transaction_type="expense",
+        user_id=2
+    )
+        
+    test_db.add(category)
+    test_db.commit()
+
+    response = test_client.delete("/users/2/categories/1", headers=headers)
+
+    assert response.status_code == 403
+    assert response.json()["detail"] == "You cannot delete other users' categories"

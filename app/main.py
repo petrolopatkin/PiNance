@@ -522,7 +522,7 @@ current_user: User = Depends(get_current_user)):
     if user.id != current_user.id:
         raise HTTPException(
             status_code=403,
-            detail="You cannot delete other users' category"
+            detail="You cannot delete other users' categories"
         )
 
     db_category = db.get(Category, category_id)
