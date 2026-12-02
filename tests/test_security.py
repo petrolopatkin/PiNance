@@ -49,6 +49,8 @@ def test_create_and_store_refresh_token(test_db):
 
     token = create_and_store_refresh_token(user.id, test_db)
 
+    test_db.commit()
+
     statement = select(RefreshToken).where(RefreshToken.user_id == user.id)
     result = test_db.execute(statement)
     stored_token = result.scalar_one_or_none()

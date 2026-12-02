@@ -1,13 +1,13 @@
 from fastapi import FastAPI, HTTPException, Depends, Query, Response
 from fastapi.security import OAuth2PasswordBearer
-from datetime import date
+from datetime import date, datetime, timezone
 from decimal import Decimal
 from sqlalchemy import select, func, or_
 from sqlalchemy.orm import Session
 from app.database import get_db
-from app.models import Transaction, User, Category
-from app.schemas import TransactionRead, TransactionCreate, TransactionUpdate, TransactionReplace, UserSummary, CategoryRead, CategoryCreate, CategoryUpdate, UserRead, UserCreate, UserLogin, Token
-from app.security import hash_password, verify_password, create_access_token, decode_access_token
+from app.models import Transaction, User, Category, RefreshToken
+from app.schemas import TransactionRead, TransactionCreate, TransactionUpdate, TransactionReplace, UserSummary, CategoryRead, CategoryCreate, CategoryUpdate, UserRead, UserCreate, UserLogin, Token, RefreshTokenRequest
+from app.security import hash_password, verify_password, create_access_token, decode_access_token, create_and_store_refresh_token, hash_refresh_token
 
 app = FastAPI()
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/login")
@@ -316,11 +316,51 @@ def user_login(user_data: UserLogin, db: Session = Depends(get_db)):
         )
 
     access_token = create_access_token(logged_user.id)
+    refresh_token = create_and_store_refresh_token(logged_user.id, db)
 
     return {
         "access_token": access_token,
-        "token_type": "bearer"
+        "token_type": "bearer",
+        "refresh_token": refresh_token
     }
+
+
+@app.post("/refresh", response_model=Token)
+def user_refresh_token(user_data: RefreshTokenRequest, db: Session = Depends(get_db)):
+    token_hash = hash_refresh_token(user_data.refresh_token)
+    statement = select(RefreshToken).where(RefreshToken.token_hash == token_hash)
+    result = db.execute(statement)
+    refresh_result = result.scalar_one_or_none()
+
+    if refresh_result is None or refresh_result.revoked_at is not None:
+        raise HTTPException(
+            status_code=401,
+            detail="Invalid or expired refresh token"
+        )
+
+    time_now = datetime.now(timezone.utc)
+
+    if refresh_result.expires_at.tzinfo is None:
+        refresh_result.expires_at = refresh_result.expires_at.replace(tzinfo=timezone.utc)
+
+    if refresh_result.expires_at <= time_now:
+        raise HTTPException(
+            status_code=401,
+            detail="Invalid or expired refresh token"
+        )
+
+    refresh_result.revoked_at = time_now
+    new_access_token = create_access_token(refresh_result.user_id)
+    new_refresh_token = create_and_store_refresh_token(refresh_result.user_id, db)
+
+    db.commit()
+
+    return {
+        "access_token": new_access_token,
+        "token_type": "bearer",
+        "refresh_token": new_refresh_token
+    }
+        
 
 
 @app.patch("/transactions/{transaction_id}", response_model=TransactionRead)

@@ -70,6 +70,5 @@ def create_and_store_refresh_token(user_id, db):
     )
 
     db.add(refresh_token)
-    db.commit()
 
     return token
