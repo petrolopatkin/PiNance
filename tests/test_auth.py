@@ -6,6 +6,12 @@ from fastapi import HTTPException
 from sqlalchemy import select
 from datetime import datetime, timezone, timedelta
 
+INVALID_REFRESH_TOKENS = [
+    "wrong-token",
+    "random-token",
+    "invalid-refresh-token"
+]
+
 
 def test_create_new_user(test_client):
     response = test_client.post("/register", json={
@@ -165,12 +171,6 @@ def test_read_users_me(test_client, test_db):
     assert result["email"] == user.email
 
 
-def test_read_users_me_without_token(test_client):
-    response = test_client.get("/users/me")
-
-    assert response.status_code == 401
-
-
 def test_user_cannot_access_another_users_transactions(test_client, test_db):
     users = [
         User(
@@ -200,14 +200,13 @@ def test_user_cannot_access_another_users_transactions(test_client, test_db):
     assert response.json()["detail"] == "You do not have permission to access this resource"
 
 
-def test_create_transaction_without_token(test_client):
-    response = test_client.post("/transactions")
-
-    assert response.status_code == 401
-
-
-def test_delete_transaction_without_token(test_client):
-    response = test_client.delete("/transactions/1")
+@pytest.mark.parametrize("method, endpoint", [
+    ("post", "/transactions"),
+    ("delete", "/transactions/1"),
+    ("get", "/users/me"),
+])
+def test_request_without_token(test_client, method, endpoint):
+    response = getattr(test_client, method)(endpoint)
 
     assert response.status_code == 401
 
@@ -258,16 +257,19 @@ def test_refresh_token_success(test_client, test_db):
     assert new_refresh_token_assertion.revoked_at is None
 
 
-def test_nonexistent_refresh_token(test_client):
-    response = test_client.post("/refresh", json={
-        "refresh_token": "wrong_token"
+@pytest.mark.parametrize("refresh_token", INVALID_REFRESH_TOKENS)
+@pytest.mark.parametrize("endpoint", ["refresh", "logout"])
+def test_nonexistent_refresh_token(test_client, refresh_token, endpoint):
+    response = test_client.post(f"/{endpoint}", json={
+        "refresh_token": refresh_token
     })
 
     assert response.status_code == 401
     assert response.json()["detail"] == "Invalid or expired refresh token"
 
 
-def test_revoked_refresh_token(test_client, test_db):
+@pytest.mark.parametrize("endpoint", ["refresh", "logout"])
+def test_revoked_refresh_token(test_client, test_db, endpoint):
     user =  User(
         id=1,
         username="Peter",
@@ -291,7 +293,7 @@ def test_revoked_refresh_token(test_client, test_db):
 
     test_db.commit()
 
-    response = test_client.post("/refresh", json={
+    response = test_client.post(f"/{endpoint}", json={
         "refresh_token": refresh_token
     })
 
@@ -394,46 +396,6 @@ def test_logout_successfully(test_client, test_db):
     refresh_token_assertion = statement_result.scalar_one_or_none()
 
     assert refresh_token_assertion.revoked_at is not None
-
-
-def test_logout_nonexistent_refresh_token(test_client):
-    response = test_client.post("/logout", json={
-        "refresh_token": "nonexistent_refresh_token"
-    })
-
-    assert response.status_code == 401
-    assert response.json()["detail"] == "Invalid or expired refresh token"
-
-
-def test_logout_revoked_refresh_token(test_client, test_db):
-    user =  User(
-        id=1,
-        username="Peter",
-        email="peter@example.com",
-        hashed_password=hash_password("MyPassword123!")
-    )
-                
-    test_db.add(user)
-    test_db.commit()
-    test_db.refresh(user)
-    
-    refresh_token = create_and_store_refresh_token(user.id, test_db)
-    test_db.commit()
-
-    statement = select(RefreshToken).where(RefreshToken.token_hash == hash_refresh_token(refresh_token))
-    statement_result = test_db.execute(statement)
-    refresh_token_assertion = statement_result.scalar_one_or_none()
-    
-    refresh_token_assertion.revoked_at = datetime.now(timezone.utc)
-    
-    test_db.commit()
-    
-    response = test_client.post("/logout", json={
-        "refresh_token": refresh_token
-    })
-    
-    assert response.status_code == 401
-    assert response.json()["detail"] == "Invalid or expired refresh token"
 
 
 def test_logout_then_refresh_fails(test_client, test_db):

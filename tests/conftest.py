@@ -3,9 +3,10 @@ from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, event
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
-from app.models import Base
+from app.models import Base, User
 from app.database import get_db
 from app.main import app
+from app.security import hash_password
 
 test_engine = create_engine(
     "sqlite://",
@@ -49,3 +50,36 @@ def test_client(test_db):
     yield TestClient(app)
 
     app.dependency_overrides.clear()
+
+
+@pytest.fixture
+def test_user(test_db):
+    user = User(
+        id=1,
+        username="Peter",
+        email="peter@example.com",
+        hashed_password=hash_password("test-password-hash")
+    )
+
+    test_db.add(user)
+    test_db.commit()
+
+    return user
+
+
+@pytest.fixture
+def user_factory(test_db):
+    def create_user(user_id, username, email, password="MyPassword123!"):
+        user = User(
+            id=user_id,
+            username=username,
+            email=email,
+            hashed_password=hash_password(password)
+        )
+
+        test_db.add(user)
+        test_db.commit()
+
+        return user
+
+    return create_user
