@@ -360,7 +360,27 @@ def user_refresh_token(user_data: RefreshTokenRequest, db: Session = Depends(get
         "token_type": "bearer",
         "refresh_token": new_refresh_token
     }
-        
+
+
+@app.post("/logout")
+def user_logout(user_data: RefreshTokenRequest, db: Session = Depends(get_db)):
+    token_hash = hash_refresh_token(user_data.refresh_token)
+    statement = select(RefreshToken).where(RefreshToken.token_hash == token_hash)
+    result = db.execute(statement)
+    refresh_result = result.scalar_one_or_none()
+
+    if refresh_result is None or refresh_result.revoked_at is not None:
+        raise HTTPException(
+            status_code=401,
+            detail="Invalid or expired refresh token"
+        )
+
+    refresh_result.revoked_at = datetime.now(timezone.utc)   
+    db.commit() 
+
+    return {
+        "detail": "Logged out successfully"
+    }
 
 
 @app.patch("/transactions/{transaction_id}", response_model=TransactionRead)

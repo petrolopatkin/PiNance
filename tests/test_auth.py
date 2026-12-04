@@ -365,3 +365,102 @@ def test_rejects_reuse_of_old_refresh_token(test_client, test_db):
 
     assert new_response.status_code == 401
     assert new_response.json()["detail"] == "Invalid or expired refresh token"
+
+
+def test_logout_successfully(test_client, test_db):
+    user =  User(
+        id=1,
+        username="Peter",
+        email="peter@example.com",
+        hashed_password=hash_password("MyPassword123!")
+    )
+            
+    test_db.add(user)
+    test_db.commit()
+    test_db.refresh(user)
+
+    refresh_token = create_and_store_refresh_token(user.id, test_db)
+    test_db.commit()
+
+    response = test_client.post("/logout", json={
+        "refresh_token": refresh_token
+    })
+
+    assert response.status_code == 200
+    assert response.json()["detail"] == "Logged out successfully"
+
+    statement = select(RefreshToken).where(RefreshToken.token_hash == hash_refresh_token(refresh_token))
+    statement_result = test_db.execute(statement)
+    refresh_token_assertion = statement_result.scalar_one_or_none()
+
+    assert refresh_token_assertion.revoked_at is not None
+
+
+def test_logout_nonexistent_refresh_token(test_client):
+    response = test_client.post("/logout", json={
+        "refresh_token": "nonexistent_refresh_token"
+    })
+
+    assert response.status_code == 401
+    assert response.json()["detail"] == "Invalid or expired refresh token"
+
+
+def test_logout_revoked_refresh_token(test_client, test_db):
+    user =  User(
+        id=1,
+        username="Peter",
+        email="peter@example.com",
+        hashed_password=hash_password("MyPassword123!")
+    )
+                
+    test_db.add(user)
+    test_db.commit()
+    test_db.refresh(user)
+    
+    refresh_token = create_and_store_refresh_token(user.id, test_db)
+    test_db.commit()
+
+    statement = select(RefreshToken).where(RefreshToken.token_hash == hash_refresh_token(refresh_token))
+    statement_result = test_db.execute(statement)
+    refresh_token_assertion = statement_result.scalar_one_or_none()
+    
+    refresh_token_assertion.revoked_at = datetime.now(timezone.utc)
+    
+    test_db.commit()
+    
+    response = test_client.post("/logout", json={
+        "refresh_token": refresh_token
+    })
+    
+    assert response.status_code == 401
+    assert response.json()["detail"] == "Invalid or expired refresh token"
+
+
+def test_logout_then_refresh_fails(test_client, test_db):
+    user =  User(
+        id=1,
+        username="Peter",
+        email="peter@example.com",
+        hashed_password=hash_password("MyPassword123!")
+    )
+                
+    test_db.add(user)
+    test_db.commit()
+    test_db.refresh(user)
+    
+    refresh_token = create_and_store_refresh_token(user.id, test_db)
+    test_db.commit()
+    
+    response = test_client.post("/logout", json={
+        "refresh_token": refresh_token
+    })
+    
+    assert response.status_code == 200
+    assert response.json()["detail"] == "Logged out successfully"
+
+    refresh_response = test_client.post("/refresh", json={
+        "refresh_token": refresh_token
+    })
+
+    assert refresh_response.status_code == 401
+    assert refresh_response.json()["detail"] == "Invalid or expired refresh token"
