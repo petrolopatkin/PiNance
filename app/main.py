@@ -54,6 +54,12 @@ def read_users_me(current_user: User = Depends(get_current_user)):
     return current_user
 
 
+@app.delete("/users/me", status_code=204)
+def delete_user(current_user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    db.delete(current_user)
+    db.commit()
+    
+
 @app.get("/users/{user_id}/transactions", response_model=list[TransactionRead])
 def get_transactions_by_user_and_date(user_id: int, 
 date_from: date | None = None, date_to: date | None = None, min_amount: Decimal | None = None,

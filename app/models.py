@@ -27,11 +27,17 @@ class User(Base):
 
     id: Mapped[int] = mapped_column(BigInteger().with_variant(Integer, "sqlite"), primary_key=True)
     username: Mapped[str] = mapped_column(String(50), nullable=False, unique=True)
-    transactions: Mapped[list["Transaction"]] = relationship(back_populates="user")
-    categories: Mapped[list["Category"]] = relationship(back_populates="user")
+    transactions: Mapped[list["Transaction"]] = relationship(
+    back_populates="user",
+    cascade="all, delete-orphan")
+    categories: Mapped[list["Category"]] = relationship(
+    back_populates="user",
+    cascade="all, delete-orphan")
     email: Mapped[str] = mapped_column(String(255), nullable=False, unique=True)
     hashed_password: Mapped[str] = mapped_column(String(255), nullable=False)
-    refresh_tokens: Mapped[list["RefreshToken"]] = relationship(back_populates="user")
+    refresh_tokens: Mapped[list["RefreshToken"]] = relationship(
+    back_populates="user",
+    cascade="all, delete-orphan")
 
 
 class Category(Base):

@@ -1,9 +1,9 @@
 from fastapi.testclient import TestClient
 from app.main import app
-from datetime import date
+from datetime import date, datetime, timezone, timedelta
 from decimal import Decimal
 from sqlalchemy import select, func
-from app.models import Transaction, User, Category
+from app.models import Transaction, User, Category, RefreshToken
 from app.seed import STANDARD_CATEGORIES
 from app.security import hash_password, create_access_token
 
@@ -2556,3 +2556,81 @@ def test_user_tries_to_replace_other_users_category_for_his_transaction(test_cli
 
     assert response.status_code == 403
     assert response.json()["detail"] == "You do not have permission to use this category"
+
+
+def test_user_successfully_deletes_account(test_client, test_db, test_user):
+    test_token = create_access_token(test_user.id)
+    headers = {
+        "Authorization": f"Bearer {test_token}"
+    }
+
+    refresh_token = RefreshToken(
+        user_id=test_user.id,
+        token_hash="test_refresh_token_hash",
+        expires_at=datetime.now(timezone.utc) + timedelta(days=30)
+    )
+
+    test_db.add(refresh_token)
+    test_db.commit()
+
+    category = Category(
+        name="Photography",
+        transaction_type="expense",
+        user_id=test_user.id
+    )
+
+    test_db.add(category)
+    test_db.commit()
+
+    standart_category = Category(**STANDARD_CATEGORIES[3])
+
+    test_db.add(standart_category)
+    test_db.commit()
+
+    transactions = [
+        Transaction(
+            id = 1,
+            transaction_type="expense",
+            amount=Decimal("25.50"),
+            description="Photos",
+            transaction_date=date(2026, 12, 10),
+            user_id=test_user.id,
+            category_id=category.id
+        ),
+        Transaction(
+            id=2,
+            transaction_type="expense",
+            amount=Decimal("250.00"),
+            description="Surgery",
+            transaction_date=date(2026, 12, 10),
+            user_id=test_user.id,
+            category_id=standart_category.id
+        )
+    ]
+
+    test_db.add_all(transactions)
+    test_db.commit()
+
+    response = test_client.delete("/users/me", headers=headers)
+
+    assert response.status_code == 204
+    assert test_db.query(Transaction).count() == 0
+    assert test_db.query(Category).filter(Category.name == "Photography").first() is None
+    assert test_db.query(Category).filter(Category.id == standart_category.id).first() is not None
+    assert test_db.query(User).count() == 0
+    assert test_db.query(RefreshToken).count() == 0
+
+
+def test_deleted_user_cannot_use_access_token(test_client, test_user):
+    test_token = create_access_token(test_user.id)
+    headers = {
+        "Authorization": f"Bearer {test_token}"
+    }
+
+    response = test_client.delete("users/me", headers=headers)
+
+    assert response.status_code == 204
+
+    get_response = test_client.get("users/me", headers=headers)
+
+    assert get_response.status_code == 401
