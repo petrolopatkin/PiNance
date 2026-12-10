@@ -2506,3 +2506,53 @@ def test_delete_other_user_category(test_client, test_db, user_factory):
 
     assert response.status_code == 403
     assert response.json()["detail"] == "You cannot delete other users' categories"
+
+
+def test_user_tries_to_replace_other_users_category_for_his_transaction(test_client, test_db, user_factory):
+    user1 = user_factory(1, "Peter", "peter@example.com")
+    user2 = user_factory(2, "Mary", "mary@example.com", "MaryPassword123!")
+
+    test_token = create_access_token(user1.id)
+    headers = {
+        "Authorization": f"Bearer {test_token}"
+    }
+
+    categories = [
+        Category(
+        name="Photography",
+        transaction_type="expense",
+        user_id=user2.id
+        ),
+        Category(
+            name="My Category",
+            transaction_type="expense",
+            user_id=user1.id
+        )
+    ]
+    test_db.add_all(categories)
+    test_db.commit()
+
+    transaction = Transaction(
+        id = 1,
+        transaction_type="expense",
+        amount=Decimal("25.50"),
+        description="Lunch",
+        transaction_date=date(2026, 11, 16),
+        user_id=user1.id,
+        category_id=categories[1].id
+    )
+
+    test_db.add(transaction)
+    test_db.commit()
+
+    response = test_client.put("/transactions/1", json={
+        "transaction_type": "expense",
+        "amount": "50.00",
+        "description": "Second Lunch",
+        "transaction_date": "2026-12-08",
+        "user_id": user1.id,
+        "category_id": categories[0].id
+    }, headers=headers)
+
+    assert response.status_code == 403
+    assert response.json()["detail"] == "You do not have permission to use this category"
