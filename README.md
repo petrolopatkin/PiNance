@@ -148,75 +148,74 @@ python -m pytest --cov=app --cov-report=term-missing
 
 ## API Documentation
 
+The API provides 19 endpoints organized into the following categories.
+
 ### Authentication
 
-#### Method| Endpoint| Description |
-|---|---|---|
-POST| "/register"|  Register a new user account.
-POST| "/login"|  Authenticate a user and obtain access and refresh tokens.
-POST| "/refresh"|  Refresh access and refresh tokens using a valid refresh token.
-POST| "/logout"|  Revoke a refresh token.
+| Method | Endpoint  | Description                                                    |
+| ------ | --------- | -------------------------------------------------------------- |
+| POST   | /register | Register a new user account.                                   |
+| POST   | /login    | Authenticate a user and obtain access and refresh tokens.      |
+| POST   | /refresh  | Refresh access and refresh tokens using a valid refresh token. |
+| POST   | /logout   | Revoke the current refresh token.                              |
 
-#### Authentication details:
-
-- JWT access tokens are used to authenticate protected endpoints.
-- Refresh tokens are stored as SHA-256 hashes in the database.
-- Refresh tokens are rotated when a new access token is requested.
-- Logging out revokes the provided refresh token.
+Authentication features:
+- JWT-based access tokens.
+- Refresh tokens stored as SHA-256 hashes in the database.
+- Automatic refresh token rotation.
+- Refresh token revocation on logout.
 
 ### Users
 
-#### Method| Endpoint| Description |
-|---|---|---|
-GET| "/users/me"|  Retrieve the currently authenticated user's information.
-DELETE| "/users/me"|  Delete the current user's account and associated data.
+| Method | Endpoint  | Description                                              |
+| ------ | --------- | -------------------------------------------------------- |
+| GET    | /users/me | Retrieve the currently authenticated user's information. |
+| DELETE | /users/me | Delete the current user's account and associated data.   |
 
 ### Transactions
 
-#### Method| Endpoint| Description |
-|---|---|---|
-GET| "/transactions"|  Retrieve transactions with optional filtering by transaction type and sorting by amount in descending order.
-GET| "/transactions/{transaction_id}"|  Retrieve a specific transaction.
-POST| "/transactions"|  Create a new transaction.
-PATCH| "/transactions/{transaction_id}"|  Partially update an existing transaction.
-PUT| "/transactions/{transaction_id}"|  Replace an existing transaction.
-DELETE| "/transactions/{transaction_id}"|  Delete a transaction.
-GET| "/users/{user_id}/transactions"|  Retrieve user transactions with filtering by date and amount, sorting by date, and pagination.
+| Method | Endpoint                       | Description                                                                                                  |
+| ------ | ------------------------------ | ------------------------------------------------------------------------------------------------------------ |
+| GET    | /transactions                  | Retrieve transactions with optional filtering by transaction type and sorting by amount in descending order. |
+| GET    | /transactions/{transaction_id} | Retrieve a specific transaction.                                                                             |
+| POST   | /transactions                  | Create a new transaction.                                                                                    |
+| PATCH  | /transactions/{transaction_id} | Partially update an existing transaction.                                                                    |
+| PUT    | /transactions/{transaction_id} | Replace an existing transaction.                                                                             |
+| DELETE | /transactions/{transaction_id} | Delete a transaction.                                                                                        |
+| GET    | /users/{user_id}/transactions  | Retrieve user transactions with filtering by date and amount, sorting by date, and pagination.               |
 
-#### Transaction features:
-
+Transaction features:
 - Supports income and expense transactions.
 - Optional category assignment.
 - Filtering by transaction type, date range, and minimum/maximum amount.
 - Sorting by amount or transaction date.
-- Pagination using "skip" and "limit".
+- Pagination using skip and limit.
 - User ownership checks to prevent unauthorized access.
 
 ### Categories
 
-#### Method| Endpoint| Description |
-|---|---|---|
-GET| "/users/{user_id}/categories"|  Retrieve standard and user-created categories.
-POST| "/users/{user_id}/categories"|  Create a custom category.
-PATCH| "/users/{user_id}/categories/{category_id}"|  Update a custom category.
-DELETE| "/users/{user_id}/categories/{category_id}"|  Delete a custom category.
+| Method | Endpoint                                  | Description                                    |
+| ------ | ----------------------------------------- | ---------------------------------------------- |
+| GET    | /users/{user_id}/categories               | Retrieve standard and user-created categories. |
+| POST   | /users/{user_id}/categories               | Create a custom category.                      |
+| PATCH  | /users/{user_id}/categories/{category_id} | Update a custom category.                      |
+| DELETE | /users/{user_id}/categories/{category_id} | Delete a custom category.                      |
 
-#### Category features:
-
-- Standard categories are available to all users.
-- Users can create, update, and delete their own custom categories.
+Category features:
+- Standard categories are shared between users.
+- Users can create and manage their own custom categories.
 - Standard categories cannot be modified or deleted.
 - Categories must match the transaction type.
 - Categories assigned to existing transactions cannot be deleted.
 
 ### Financial Summary
 
-#### Method| Endpoint| Description |
-|---|---|---|
-GET| "/users/{user_id}/summary"|  Retrieve the user's total income, total expenses, and current balance.
+| Method | Endpoint                 | Description                                                            |
+| ------ | ------------------------ | ---------------------------------------------------------------------- |
+| GET    | /users/{user_id}/summary | Retrieve a financial summary, including income and expense statistics. |
 
 ### Health Check
 
-#### Method| Endpoint| Description |
-|---|---|---|
-GET| "/health"|  Check whether the API is running.
+| Method | Endpoint | Description                       |
+| ------ | -------- | --------------------------------- |
+| GET    | /health  | Check whether the API is running. |
